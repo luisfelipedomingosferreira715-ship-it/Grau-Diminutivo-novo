@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diminutivos</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: linear-gradient(135deg, #3a72a3, #3b7174);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  margin: 0;
+  padding: 10px;
+}
+
+.screen {
+  background: #ddd;
+  width: min(500px, 95vw);
+  padding: 25px;
+  border-radius: 20px;
+  box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+  text-align: center;
+}
+
+h1 { margin-top: 0; }
+
+.menu-btn {
+  width: 100%;
+  padding: 14px;
+  margin: 10px 0;
+  border: none;
+  border-radius: 16px;
+  font-size: 18px;
+  cursor: pointer;
+  background: #355b7a;
+  color: white;
+}
+
+.menu-btn:hover { background:#1976d2; }
+
+#topo {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 15px;
+  font-weight: bold;
+}
+
+#timerBar {
+  height: 10px;
+  background: #2c2c2c;
+  border-radius: 5px;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+
+#tempo {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(to right, #00c853, #ffeb3b, #d50000);
+  transition: width 1s linear;
+}
+
+#base {
+  font-size: clamp(28px, 6vw, 42px);
+  margin: 20px 0;
+  font-weight: bold;
+}
+
+#encaixe {
+  width: min(220px, 80vw);
+  height: 70px;
+  border: 3px dashed #3a6283;
+  margin: 20px auto;
+  line-height: 70px;
+  border-radius: 15px;
+  color: #2f6897;
+  font-weight: bold;
+}
+
+#encaixe.correto {
+  background: #c8e6c9;
+  border-color: #2e7d32;
+  color: #2e7d32;
+}
+
+#encaixe.errado {
+  background: #ffcdd2;
+  border-color: #831b1b;
+  color: #942e2e;
+}
+
+.sufixo {
+  display: inline-block;
+  padding: 12px 25px;
+  margin: 8px;
+  background: #a78214;
+  border-radius: 30px;
+  cursor: grab;
+  font-size: 18px;
+  font-weight: bold;
+  touch-action: none;
+  user-select: none;
+}
+
+button.small {
+  padding: 10px 20px;
+  border-radius: 20px;
+  border: none;
+  cursor: pointer;
+  background: #355b7a;
+  color: white;
+  margin-top: 10px;
+}
+
+.hidden { display: none; }
+</style>
+</head>
+
+<body>
+
+<!-- MENU -->
+<div id="menu" class="screen">
+  <h1>🎮 Diminutivos</h1>
+  <button class="menu-btn" id="modoNormal">Modo Normal (10 fases)</button>
+  <button class="menu-btn" id="modoInfinito">Modo Infinito</button>
+</div>
+
+<!-- JOGO -->
+<div id="game" class="screen hidden">
+  <div id="topo">
+    <div id="fase"></div>
+    <div id="placar">⭐ 0</div>
+  </div>
+
+  <div id="timerBar"><div id="tempo"></div></div>
+  <div id="base"></div>
+  <div id="encaixe">Arraste aqui</div>
+  <div id="opcoes"></div>
+  <div id="feedback"></div>
+</div>
+
+<!-- GAME OVER -->
+<div id="gameover" class="screen hidden">
+  <h1 id="tituloFinal"></h1>
+  <h2 id="pontuacaoFinal"></h2>
+  <button class="menu-btn" onclick="location.reload()">Jogar Novamente</button>
+</div>
+
+<script>
+// ===== DADOS =====
+const fasesBase = [
+  { base:"gat", correta:"inho", completa:"gatinho" },
+  { base:"cas", correta:"inha", completa:"casinha" },
+  { base:"livr", correta:"inho", completa:"livrinho" },
+  { base:"flor", correta:"zinha", completa:"florzinha" },
+  { base:"car", correta:"rinho", completa:"carrinho" },
+  { base:"men", correta:"ininho", completa:"menininho" },
+  { base:"pão", correta:"zinho", completa:"pãozinho" },
+  { base:"sol", correta:"zinho", completa:"solzinho" },
+  { base:"cachorr", correta:"inho", completa:"cachorrinho" },
+  { base:"col", correta:"herzinha", completa:"colherzinha" }
+];
+
+// ===== ESTADO =====
+let modo = "normal";
+let faseAtual = 0;
+let pontos = 0;
+let tempoMax = 20;
+let tempoRestante = 20;
+let cronometro;
+let faseAtiva = false;
+
+// ===== ELEMENTOS =====
+const menu = document.getElementById("menu");
+const game = document.getElementById("game");
+const gameover = document.getElementById("gameover");
+
+const baseDiv = document.getElementById("base");
+const encaixe = document.getElementById("encaixe");
+const feedback = document.getElementById("feedback");
+const opcoes = document.getElementById("opcoes");
+const faseDiv = document.getElementById("fase");
+const placarDiv = document.getElementById("placar");
+const tempoBarra = document.getElementById("tempo");
+
+const tituloFinal = document.getElementById("tituloFinal");
+const pontuacaoFinal = document.getElementById("pontuacaoFinal");
+
+// ===== UTIL =====
+function embaralhar(a){
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+
+function faseData(){
+  return fasesBase[faseAtual % fasesBase.length];
+}
+
+// ===== TELAS =====
+function mostrarGame(){
+  menu.classList.add("hidden");
+  game.classList.remove("hidden");
+}
+
+function mostrarGameOver(msg){
+  game.classList.add("hidden");
+  gameover.classList.remove("hidden");
+  tituloFinal.textContent = msg;
+  pontuacaoFinal.textContent = `Pontuação: ${pontos}`;
+}
+
+// ===== TIMER =====
+function iniciarCronometro(){
+  tempoRestante = tempoMax;
+  tempoBarra.style.width = "100%";
+
+  cronometro = setInterval(()=>{
+    tempoRestante = Math.max(tempoRestante-1,0);
+    tempoBarra.style.width = (tempoRestante/tempoMax)*100+"%";
+
+    if(tempoRestante<=0){
+      clearInterval(cronometro);
+      mostrarGameOver("⏰ Tempo esgotado!");
+    }
+  },1000);
+}
+
+// ===== FASE =====
+function carregarFase(){
+  clearInterval(cronometro);
+  faseAtiva = true;
+
+  if(modo==="infinito"){
+    tempoMax = Math.max(8,20-Math.floor(faseAtual/3));
+    faseDiv.textContent = `Fase ${faseAtual+1} (∞)`;
+  }else{
+    tempoMax = 20;
+    faseDiv.textContent = `Fase ${faseAtual+1}/${fasesBase.length}`;
+  }
+
+  const fase = faseData();
+
+  baseDiv.textContent = fase.base+"___";
+  feedback.textContent="";
+  encaixe.textContent="Arraste aqui";
+  encaixe.classList.remove("correto","errado");
+  placarDiv.textContent=`⭐ ${pontos}`;
+  opcoes.innerHTML="";
+
+  let sufixos = embaralhar([fase.correta,"ão","ona"]);
+
+  sufixos.forEach(suf=>{
+    const d=document.createElement("div");
+    d.className="sufixo";
+    d.textContent=suf;
+    d.draggable=true;
+
+    d.addEventListener("dragstart",e=>{
+      e.dataTransfer.setData("text",suf);
+    });
+
+    d.addEventListener("touchstart",()=>{
+      d.dataset.dragging=suf;
+    });
+
+    opcoes.appendChild(d);
+  });
+
+  iniciarCronometro();
+}
+
+// ===== RESPOSTA =====
+function tentarResposta(sufixo){
+  if(!faseAtiva) return;
+
+  const fase = faseData();
+
+  if(sufixo===fase.correta){
+    faseAtiva=false;
+    clearInterval(cronometro);
+    pontos++;
+    faseAtual++;
+
+    if(modo==="normal" && faseAtual>=fasesBase.length){
+      mostrarGameOver("🏆 Você venceu!");
+      return;
+    }
+
+    carregarFase();
+  }else{
+    mostrarGameOver("❌ Game Over!");
+  }
+}
+
+// desktop
+encaixe.addEventListener("dragover",e=>e.preventDefault());
+encaixe.addEventListener("drop",e=>{
+  tentarResposta(e.dataTransfer.getData("text"));
+});
+
+// mobile
+document.addEventListener("touchend",e=>{
+  const dragging=document.querySelector("[data-dragging]");
+  if(!dragging) return;
+
+  const rect=encaixe.getBoundingClientRect();
+  const t=e.changedTouches[0];
+
+  if(
+    t.clientX>=rect.left &&
+    t.clientX<=rect.right &&
+    t.clientY>=rect.top &&
+    t.clientY<=rect.bottom
+  ){
+    tentarResposta(dragging.dataset.dragging);
+  }
+
+  dragging.removeAttribute("data-dragging");
+});
+
+// ===== MENU =====
+document.getElementById("modoNormal").onclick=()=>{
+  modo="normal";
+  mostrarGame();
+  carregarFase();
+};
+
+document.getElementById("modoInfinito").onclick=()=>{
+  modo="infinito";
+  mostrarGame();
+  carregarFase();
+};
+</script>
+</body>
+</html>
